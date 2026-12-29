@@ -11,7 +11,12 @@ jobs:
       - name: Testar o comparador com relatorios sinteticos
         run: python3 evals/gate_compare_test.py
       - name: Subir ambiente isolado
-        run: docker compose --env-file .env.example -p vereda-ci up -d --build --wait
+        run: |
+          cp .env.example .env
+          docker compose -p vereda-ci up -d --build --wait
+      - name: Diagnostico de inicializacao
+        if: failure()
+        run: docker compose -p vereda-ci ps --all
       - name: Testar as correcoes defensivas
         run: |
           set -e
