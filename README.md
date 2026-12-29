@@ -572,3 +572,11 @@ valores sintéticos ao Collector; a fase `verify` executa uma consulta
 normal pela borda e confirma no Jaeger a árvore de spans, atribuição, tokens,
 política de conteúdo e redação. Use uma instância de teste com cache vazio.
 O relatório agregado não contém perguntas, dados pessoais nem traces brutos.
+
+### Mapa de decisões da etapa 4
+
+| ADR | Nível | Decisão |
+| --- | --- | --- |
+| [0001 — Filtrar a telemetria antes de exportar](docs/adr/0001-politica-de-telemetria.md) | solução | Captura por ambiente e segunda barreira de privacidade no Collector. |
+
+[Relatório agregado de validação da etapa 4](otel/validacao-etapa-4.json).
