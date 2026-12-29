@@ -1,0 +1,23 @@
+name: Vereda - validacao defensiva
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar o comparador com relatorios sinteticos
+        run: python3 evals/gate_compare_test.py
+      - name: Subir ambiente isolado
+        run: docker compose --env-file .env.example -p vereda-ci up -d --build --wait
+      - name: Testar as correcoes defensivas
+        run: |
+          set -e
+          for file in cache_policy_smoke index_policy_smoke document_policy_smoke; do
+            docker compose --env-file .env.example -p vereda-ci exec -T app python - < "evals/${file}.py"
+          done
+      - name: Encerrar ambiente
+        if: always()
+        run: docker compose --env-file .env.example -p vereda-ci down

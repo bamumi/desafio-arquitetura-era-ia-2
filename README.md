@@ -580,3 +580,21 @@ O relatório agregado não contém perguntas, dados pessoais nem traces brutos.
 | [0001 — Filtrar a telemetria antes de exportar](docs/adr/0001-politica-de-telemetria.md) | solução | Captura por ambiente e segunda barreira de privacidade no Collector. |
 
 [Relatório agregado de validação da etapa 4](otel/validacao-etapa-4.json).
+
+## Gate e CI: comparação e validação defensiva
+
+- Comparar um relatório já produzido: `python evals/gate_compare.py caminho/do/relatorio.json`.
+- Validar o comparador com dados sintéticos: `python evals/gate_compare_test.py`.
+- O [workflow defensivo](.github/workflows/vereda-defensive.yml) sobe um Compose isolado
+  e executa os testes de cache, índice e documentos. Não executa a suíte oficial.
+- A baseline `v1-baseline` continua intacta. Os links de execução na main e de
+  regressão deliberada exigidos pelo enunciado ainda não estão presentes.
+
+### Mapa das decisões defensivas
+
+- INC-01 / INC-02: [cache de respostas](docs/adr/0002-cache-de-respostas.md).
+- INC-03: [invalidação de derivados](docs/adr/0004-invalida-derivados-da-base.md).
+- INC-04: [prefixo do provider](docs/adr/0003-prefixo-do-provider.md).
+- INC-05: [política de documentos](docs/adr/0005-politica-de-documentos.md).
+- INC-06: [política de telemetria](docs/adr/0001-politica-de-telemetria.md).
+- [Modelo de ameaças](docs/threat-model.md) e [regras do comparador](docs/adr/0006-gate-pareado.md).
