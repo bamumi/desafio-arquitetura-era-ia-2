@@ -1,0 +1,24 @@
+[
+  {
+    "environment": "production",
+    "checks": {
+      "edge": true,
+      "span_tree": true,
+      "attribution": true,
+      "gen_ai_usage": true,
+      "content_policy": true,
+      "collector_redaction": true
+    }
+  },
+  {
+    "environment": "development",
+    "checks": {
+      "edge": true,
+      "span_tree": true,
+      "attribution": true,
+      "gen_ai_usage": true,
+      "content_policy": true,
+      "collector_redaction": true
+    }
+  }
+]

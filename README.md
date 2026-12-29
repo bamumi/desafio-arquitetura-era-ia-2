@@ -533,3 +533,42 @@ Redigir na aplicação e redigir no Collector protegem coisas diferentes. A apli
 Alguns detalhes de infraestrutura que não têm a ver com o que o desafio quer ensinar, mas costumam custar tempo. No `compose.yaml` base, `APP_ENV: production` está fixo em `environment:`, que tem precedência sobre o `env_file`: mudar o `.env` não troca o ambiente. Na configuração do Collector, `${...}` é expansão de variável de ambiente: uma referência a grupo de captura numa regex se escreve `$${1}`. As strings OTTL usam aspas duplas (envolva a instrução inteira em aspas simples no YAML), e cada `\` da regex vai dobrado. E, se o Collector cair na subida por erro de configuração, o `--wait` termina com erro e a mensagem `container ... exited (1)`: o motivo está em `docker compose logs otel-collector`.
 
 Uma boa entrega é enxuta: cada peça existe por causa de um incidente ou de um requisito, e cada decisão tem nome, nível, motivo e prova.
+
+## Etapa 4 — observabilidade
+
+A aplicação envia traces por OTLP/HTTP ao **OpenTelemetry Collector**, e apenas
+o Collector envia ao **Jaeger**. O serviço continua **vereda-assistant**.
+O span raiz registra empresa e origem. O fluxo que chega ao modelo tem spans
+filhos para cache, busca e chamada ao modelo. No span do modelo, os atributos
+GenAI mostram modelo, tokens de entrada e saída, e tokens de entrada
+reaproveitados. Cada span já tem duração registrada pelo SDK.
+
+Com Docker Desktop em execução, no PowerShell da pasta do projeto:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+$env:APP_ENV = 'production'
+docker compose up -d --build --wait
+```
+
+O Jaeger está em http://localhost:16686. Em produção, perguntas, respostas e
+mensagens não são registradas. Para investigar com dados fictícios de teste:
+
+```powershell
+$env:APP_ENV = 'development'
+docker compose up -d --wait
+```
+
+Em desenvolvimento, somente as mensagens system e user são registradas no
+span do modelo. O Collector mantém apenas os campos permitidos, suprime
+eventos e mensagens de erro e remove CPFs e salários nos formatos do
+laboratório antes de exportar. Não use desenvolvimento para dados reais.
+Para voltar ao modo padrão, defina APP_ENV=production e repita o comando.
+Isso não apaga traces anteriores.
+
+A validação em ambiente isolado usa `evals/observability_smoke.py`: a fase
+`emit`, executada dentro do contêiner da aplicação, envia um trace com
+valores sintéticos ao Collector; a fase `verify` executa uma consulta
+normal pela borda e confirma no Jaeger a árvore de spans, atribuição, tokens,
+política de conteúdo e redação. Use uma instância de teste com cache vazio.
+O relatório agregado não contém perguntas, dados pessoais nem traces brutos.
