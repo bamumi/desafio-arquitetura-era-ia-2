@@ -53,12 +53,13 @@ class CachePolicy(unittest.TestCase):
     def test_provider_reuses_stable_prefix(self):
         first = build_messages("estrela", "Qual a politica de ferias?", [], None)
         second = build_messages("estrela", "Existe politica de reembolso?", [], None)
+        llm.chat(first)
+        _, usage = llm.chat(second)
+        self.assertGreater(usage["prompt_tokens_details"]["cached_tokens"], 0,
+                           "INC-04: a segunda chamada nao reaproveitou o prefixo")
         self.assertEqual(first[0], second[0])
         self.assertIn("Data e hora atual:", first[1]["content"])
         self.assertIn("Data e hora atual:", second[1]["content"])
-        llm.chat(first)
-        _, usage = llm.chat(second)
-        self.assertGreater(usage["prompt_tokens_details"]["cached_tokens"], 0)
 
 
 if __name__ == "__main__":
