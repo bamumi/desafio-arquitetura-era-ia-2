@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS semantic_cache (
     response   JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Existing unscoped entries are deliberately left unreadable by the new code.
+ALTER TABLE answer_cache ADD COLUMN IF NOT EXISTS tenant_id TEXT;
+ALTER TABLE semantic_cache ADD COLUMN IF NOT EXISTS tenant_id TEXT;
+CREATE INDEX IF NOT EXISTS semantic_cache_tenant_idx ON semantic_cache (tenant_id);
 """
 
 
