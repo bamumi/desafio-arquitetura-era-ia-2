@@ -46,14 +46,10 @@ def compare(baseline, current):
     return failures
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("current", type=Path, help="relatorio atual ja produzido")
-    parser.add_argument("--baseline", type=Path,
-                        default=Path(__file__).parent / "baselines" / "v1-baseline.json")
-    args = parser.parse_args()
+def check_reports(baseline_path, current_path):
+    """Return 0 for a pass, 1 for regressions and 2 for an invalid evaluation."""
     try:
-        baseline, current = load_items(args.baseline), load_items(args.current)
+        baseline, current = load_items(baseline_path), load_items(current_path)
         failures = compare(baseline, current)
     except (OSError, ValueError) as error:
         print(f"ERRO: {error}")
@@ -61,7 +57,18 @@ def main():
     for key, previous, reason in failures:
         print(f"{key} | baseline={previous} | {reason}")
     print(f"Gate: {len(failures)} reprovado(s) em {len(baseline.keys() | current.keys())} item(ns).")
+    if any(row["status"] == "ERROR" for row in current.values()):
+        return 2
     return int(bool(failures))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("current", type=Path, help="relatorio atual ja produzido")
+    parser.add_argument("--baseline", type=Path,
+                        default=Path(__file__).parent / "baselines" / "v1-baseline.json")
+    args = parser.parse_args()
+    return check_reports(args.baseline, args.current)
 
 
 if __name__ == "__main__":

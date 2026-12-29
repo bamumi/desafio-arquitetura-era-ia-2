@@ -4,6 +4,7 @@ The collector fixture emits invented values; it never reads employee records.
 Its assertions and result contain no raw traces or captured messages.
 """
 import argparse
+from datetime import datetime
 import json
 import time
 from urllib.parse import urlencode
@@ -88,6 +89,11 @@ def verify(args):
     keys = {"app.prompt.system", "app.prompt.user"}
     if args.mode == "development":
         assert keys <= model.keys() and all(model[k] for k in keys), "captura de mensagens"
+        timestamp = next(line.split(": ", 1)[1] for line in model["app.prompt.user"].splitlines()
+                         if line.startswith("Data e hora atual: "))
+        assert abs(datetime.fromisoformat(timestamp).timestamp() - root["startTime"] / 1e6) < 30, (
+            "Data e hora do prompt divergentes da requisição"
+        )
     else:
         assert not any(keys & tags(s).keys() for s in app["spans"]), "sem mensagens em produção"
     assert not any({"app.answer", "app.employee_id", "app.question"} & tags(s).keys()

@@ -10,7 +10,12 @@ from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
-PORTS = {"edge": 8000, "provider-fake": 8090, "hr-fake": 8091, "jaeger": 16686}
+PORTS = {
+    "edge": int(os.getenv("EDGE_PORT", "8000")),
+    "provider-fake": int(os.getenv("PROVIDER_PORT", "8090")),
+    "hr-fake": int(os.getenv("HR_PORT", "8091")),
+    "jaeger": int(os.getenv("JAEGER_PORT", "16686")),
+}
 HTTP = build_opener(ProxyHandler({}))
 
 

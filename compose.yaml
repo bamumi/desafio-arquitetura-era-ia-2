@@ -35,6 +35,9 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.123.0
+    environment:
+      NO_PROXY: jaeger,localhost,127.0.0.1
+      no_proxy: jaeger,localhost,127.0.0.1
     volumes:
       - ./otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
     depends_on:
@@ -47,6 +50,8 @@ services:
       - path: .env
         required: false
     environment:
+      NO_PROXY: provider-fake,hr-fake,otel-collector,postgres,localhost,127.0.0.1
+      no_proxy: provider-fake,hr-fake,otel-collector,postgres,localhost,127.0.0.1
       APP_ENV: "${APP_ENV:-production}"
       DATABASE_URL: postgresql://vereda:vereda@postgres:5432/vereda
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318

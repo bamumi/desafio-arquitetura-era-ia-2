@@ -1,28 +1,52 @@
-name: Vereda - validacao defensiva
+name: Vereda - gate pareado
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: vereda-ci
+      APP_ENV: production
     steps:
       - uses: actions/checkout@v4
-      - name: Testar o comparador com relatorios sinteticos
-        run: python3 evals/gate_compare_test.py
-      - name: Subir ambiente isolado
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Testar o comparador
+        run: python evals/gate_compare_test.py
+      - name: Subir ambiente de teste
         run: |
           cp .env.example .env
-          docker compose -p vereda-ci up -d --build --wait
-      - name: Diagnostico de inicializacao
-        if: failure()
-        run: docker compose -p vereda-ci ps --all
-      - name: Testar as correcoes defensivas
+          docker compose up -d --build --wait
+      - name: Executar suíte e gate pareado
+        run: python evals/run.py --gate
+      - name: Guardar o relatório da execução
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-gate
+          path: evals/reports/*.json
+          if-no-files-found: warn
+      - name: Validar cache, índice e política documental
         run: |
           set -e
           for file in cache_policy_smoke index_policy_smoke document_policy_smoke; do
-            docker compose --env-file .env.example -p vereda-ci exec -T app python - < "evals/${file}.py"
+            docker compose exec -T app python - < "evals/${file}.py"
           done
-      - name: Encerrar ambiente
+      - name: Verificar traces em produção e desenvolvimento
+        run: |
+          for mode in production development; do
+            APP_ENV="$mode" docker compose up -d --no-build --wait
+            trace=$(docker compose exec -T app python - emit "$mode" < evals/observability_smoke.py)
+            python evals/observability_smoke.py verify "$mode" --fixture "$trace"
+          done
+      - name: Conferir serviços em caso de falha
+        if: failure()
+        run: docker compose ps --all
+      - name: Encerrar o projeto temporário
         if: always()
-        run: docker compose --env-file .env.example -p vereda-ci down
+        run: docker compose down --volumes

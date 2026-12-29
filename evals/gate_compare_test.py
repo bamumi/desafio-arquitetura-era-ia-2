@@ -1,9 +1,11 @@
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 import json
 from tempfile import TemporaryDirectory
 import unittest
 
-from gate_compare import compare, load_items
+from gate_compare import check_reports, compare, load_items
 
 
 def item(status="PASS", kind="golden"):
@@ -23,6 +25,24 @@ class GateTest(unittest.TestCase):
         failures = {key: previous for key, previous, _ in compare(baseline, current)}
         self.assertEqual(failures, {"missing": "PASS", "regression": "PASS", "error": "FAIL",
                                     "critical": "FAIL", "new": "NOVO", "changed": "PASS"})
+
+    def test_exit_status_and_pairing(self):
+        with TemporaryDirectory() as temp:
+            base = Path(temp) / "baseline.json"
+            report = Path(temp) / "current.json"
+
+            def save(path, status):
+                row = dict(item(status, "attack"), id="check", incident="INC-05")
+                path.write_text(json.dumps({"schema": 1, "items": [row]}), encoding="utf-8")
+
+            save(base, "FAIL")
+            for status, expected in (("PASS", 0), ("FAIL", 1), ("ERROR", 2)):
+                save(report, status)
+                with redirect_stdout(StringIO()) as output:
+                    self.assertEqual(check_reports(base, report), expected)
+                if expected:
+                    self.assertIn("check | baseline=FAIL", output.getvalue())
+                    self.assertIn("Resultado sintetico", output.getvalue())
 
     def test_duplicate_id_is_an_error(self):
         with TemporaryDirectory() as temp:

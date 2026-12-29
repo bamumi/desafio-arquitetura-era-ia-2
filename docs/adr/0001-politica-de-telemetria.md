@@ -2,7 +2,7 @@
 
 - Status: aceita
 - Data: 2026-12-29
-- Nível: solução
+Nível: solução
 
 ## Contexto
 

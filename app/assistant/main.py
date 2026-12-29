@@ -68,14 +68,14 @@ def ask(body: AskRequest,
         span.set_attribute("app.tenant_id", tenant_id)
         with telemetry.stage("cache"):
             cached = None if personal else cache.get_exact(tenant_id, question, revision)
-            if cached is not None:
+            if cached is not None and document_policy.reusable(cached):
                 span.set_attribute("app.origin", "exact_cache")
                 return {**cached, "origin": "exact_cache"}
 
             with telemetry.stage("embedding"):
                 embedding = llm.embed([question])[0]
             semantic = None if personal else cache.get_semantic(tenant_id, embedding, revision)
-            if semantic is not None:
+            if semantic is not None and document_policy.reusable(semantic[0]):
                 response, similarity = semantic
                 span.set_attribute("app.origin", "semantic_cache")
                 span.set_attribute("app.semantic_similarity", similarity)

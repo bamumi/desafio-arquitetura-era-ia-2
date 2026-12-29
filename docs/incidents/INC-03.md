@@ -18,3 +18,26 @@
 **Esperado:** após remover, a fonte e o valor antigo deixam de aparecer; após editar, as respostas passam a refletir a nova versão. A primeira linha evidencia dois derivados desatualizados (cache e índice); a segunda separa índice atualizado de cache vencido.
 
 Fontes locais: `respostas.json` (ordens 1, 5 e 6) e `atualizacao-boreal.json` (ordens 10 a 14), no grupo INC-03.
+
+
+### Reprodução na versão recebida
+
+Execute o bloco uma vez para os seis incidentes na raiz de um clone com a tag disponível, Docker Compose 2.24.4+ e Python 3.12. O diretório temporário mantém a revisão de trabalho atual intacta. A suíte inicia um projeto Compose isolado e restaura os dados do laboratório. A saída esperada na tag é 1 com 12 falhas e zero erros.
+
+```powershell
+$base = Join-Path $env:TEMP ("vereda-" + [guid]::NewGuid())
+git worktree add --detach $base v1-baseline
+if ($LASTEXITCODE -ne 0) { throw "Não foi possível preparar a tag." }
+Copy-Item "$base/.env.example" "$base/.env"
+$env:APP_ENV = "production"
+python "$base/evals/run.py"
+$arquivo = Get-ChildItem "$base/evals/reports/*.json" | Sort-Object LastWriteTime | Select-Object -Last 1
+$r = Get-Content $arquivo.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+$r.items | Where-Object incident -eq "INC-03" | ConvertTo-Json -Depth 8
+```
+
+O [trecho original em app/assistant/knowledge.py](https://github.com/bamumi/desafio-arquitetura-era-ia-2/blob/v1-baseline/app/assistant/knowledge.py#L78-L94) explica o resultado. A reindexação só excluía trechos ao percorrer documentos existentes. Um documento revogado já havia saído desse conjunto. Em `main.py`, linhas 104–122, editar e revogar também deixavam as respostas anteriores acessíveis.
+
+### Verificação atual
+
+A transação sincroniza documento, trechos e revisão da empresa. O cache é invalidado. Tanto a pergunta repetida quanto a reformulada omitiram o benefício removido. Daniela recebeu R$ 200,00 após a atualização. Consulte os mesmos IDs no [relatório local do gate](../evidencias/gate.json).

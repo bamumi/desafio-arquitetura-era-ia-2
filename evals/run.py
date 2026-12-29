@@ -7,6 +7,7 @@ from contextlib import nullcontext
 from datetime import datetime, timezone
 
 from cases import HERE, Failure, cases
+from gate_compare import check_reports
 from lab import ROOT, PORTS, Lab, isolated
 
 BASELINE = HERE / "baselines" / "v1-baseline.json"
@@ -59,6 +60,8 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--baseline", action="store_true", help="Gravar uma única vez a referência original")
     group.add_argument("--ativo", action="store_true", help="Usar o Compose de teste ativo e limpo. Altera seus dados.")
+    group.add_argument("--gate", action="store_true",
+                       help="Executar a suíte no Compose ativo e comparar o novo JSON com a baseline.")
     args = parser.parse_args()
     if args.baseline:
         check_base()
@@ -66,7 +69,7 @@ def main():
     if len({case[0] for case in plan}) != len(plan):
         raise ValueError("IDs duplicados na suíte")
     started = datetime.now(timezone.utc)
-    environment = nullcontext(PORTS) if args.ativo else isolated()
+    environment = nullcontext(PORTS) if args.ativo or args.gate else isolated()
     with environment as ports:
         lab = Lab(ports)
         lab.prepare()
@@ -81,6 +84,8 @@ def main():
     output.parent.mkdir(exist_ok=True)
     output.write_text(content, encoding="utf-8")
     print(summary, output.relative_to(ROOT))
+    if args.gate:
+        return check_reports(BASELINE, output)
     if summary["ERROR"]:
         return 2
     if args.baseline:

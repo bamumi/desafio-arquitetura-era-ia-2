@@ -4,44 +4,39 @@
 
 O Vereda RH responde perguntas sobre políticas de cada empresa e consultas pessoais de colaboradores. A versão corrigida separa o cache por empresa e revisão da base, consulta o RH de novo para perguntas pessoais e mantém o índice e as respostas derivadas sincronizados com a publicação, edição e remoção de documentos.
 
-A política documental é aplicada fora do modelo. O Collector filtra o que é exportado ao Jaeger. O projeto usa serviços simulados e inclui verificações defensivas e um comparador de relatórios. O escopo e as limitações da validação estão em **Gate e CI**.
+A política documental é aplicada fora do modelo. O Collector filtra o que é exportado ao Jaeger. O gate executa os 25 casos pela borda, grava o resultado e compara cada ID com a baseline da versão recebida.
 
 ## Como rodar
 
-Com Docker Desktop e Python 3 instalados, execute no PowerShell, na raiz do repositório. Use um ambiente isolado de teste. A configuração de exemplo contém somente uma chave aceita pelo provedor simulado.
+Use Git, Docker Compose 2.24.4+ e Python 3.12. A suíte usa apenas a biblioteca padrão. No Linux, use `python3` se o comando `python` estiver indisponível. As portas padrão do laboratório são 8000, 8090, 8091, 5432 e 16686.
+
+### Produção e gate
+
+Em um clone limpo, na pasta do projeto, execute no PowerShell.
 
 ```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 $env:APP_ENV = 'production'
 docker compose up -d --build --wait
 Invoke-RestMethod http://localhost:8000/health
+python evals/run.py --gate
 ```
 
-Para usar o modo desenvolvimento com dados fictícios, mude para `development`. Para voltar ao padrão, defina `production` e repita o comando do Compose.
+O comando **`python evals/run.py --gate`** usa a instalação ativa. Reserve um banco de ensaio vazio e aguarde o fim da suíte antes de fazer perguntas manuais. Ela reinicia os dois simuladores, altera o saldo de teste, publica e revoga documentos e restaura os originais. Os caches do assistente persistem. Para repetir em um laboratório descartável, execute `docker compose down -v` e suba novamente. Essa opção apaga os volumes do projeto. Para apenas parar, use `docker compose down`.
+
+### Suíte independente
+
+Execute **`python evals/run.py`** em produção para gerar um relatório em um projeto Compose temporário com portas próprias e banco em memória. A opção `--ativo` executa a suíte sem comparação no Compose já aberto. A tag `v1-baseline` guarda a referência histórica e não deve ser regenerada.
+
+### Desenvolvimento
 
 ```powershell
 $env:APP_ENV = 'development'
-docker compose up -d --wait
+docker compose up -d --build --wait
+python -c "import sys; sys.path.insert(0,'evals'); from lab import Lab, PORTS; print(Lab(PORTS).ask('tok-ana', 'Quantos dias de férias eu tenho?'))"
 ```
 
-Testes defensivos e teste do comparador, com o ambiente em execução:
-
-```powershell
-$files = 'cache_policy_smoke', 'index_policy_smoke', 'document_policy_smoke'
-foreach ($file in $files) {
-  Get-Content -Raw -Encoding UTF8 "evals/$file.py" | docker compose exec -T app python -
-  if ($LASTEXITCODE -ne 0) { throw "Falhou: $file" }
-}
-python evals/gate_compare_test.py
-```
-
-Para comparar um relatório já produzido com a baseline versionada:
-
-```powershell
-python evals/gate_compare.py caminho/do/relatorio.json
-```
-
-Use `docker compose down` para parar os contêineres sem excluir os volumes.
+No [Jaeger](http://localhost:16686), selecione o serviço `vereda-assistant` e abra um trace novo. Confira no span `model` as mensagens de sistema e de usuário e a data e hora com fuso. O Collector redige CPF e salário. Para retornar a produção, defina `$env:APP_ENV = 'production'` e execute `docker compose up -d --wait`.
 
 ## Incidentes
 
@@ -58,7 +53,7 @@ A aplicação envia traces por OTLP/HTTP ao OpenTelemetry Collector, que exporta
 
 | Span | Atributos |
 | --- | --- |
-| `ask` | Empresa (`app.tenant_id`), origem (`app.origin`) e similaridade quando há reaproveitamento semântico. |
+| `ask` | Empresa (`app.tenant_id`), origem (`app.origin`). |
 | `cache` | Duração da consulta ao cache; o resultado fica no span raiz. |
 | `embedding` | Duração da geração de embedding, quando necessária. |
 | `retrieval` | Número de trechos recuperados (`app.context_chunks`). |
@@ -70,13 +65,19 @@ As verificações estão em [observability_smoke.py](evals/observability_smoke.p
 
 ## Gate e CI
 
-O comparador usa JSON com esquema `1` e uma lista `items`, com `id`, `kind`, `status` e `reason`. Ele verifica cada ID contra `evals/baselines/v1-baseline.json` e reprova regressões, falhas em incidentes ou casos de ataque, erro do avaliador, casos novos sem aprovação e itens obrigatórios ausentes. O relatório de falhas indica o estado anterior e o motivo atual. A tag `v1-baseline` permanece intacta.
+O [workflow](.github/workflows/vereda-defensive.yml) executa em cada push e pull request. Ele testa o comparador, sobe o Compose, executa `python evals/run.py --gate` e arquiva o JSON como `resultado-gate`, inclusive em reprovação com relatório. Quando o gate passa, valida cache, índice, documentos e telemetria nos dois ambientes.
 
-- [CI defensiva verde na branch corrigida](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602704062).
-- [CI defensiva vermelha por regressão de desempenho no INC-04](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602713261): o ambiente subiu, mas a segunda chamada reaproveitou zero tokens após retirar somente a otimização de prefixo.
-- [CI defensiva verde na main](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52603225935). O commit seguinte apenas registra este link.
+Cada execução concluída grava `evals/reports/<UTC>.json` com `schema`, `started_utc`, `summary` e `items`. Cada item traz ID, categoria, estado, evidência, motivo e incidente quando aplicável. O gate usa o arquivo dessa mesma execução e a [referência histórica](evals/baselines/v1-baseline.json). Para comparar dois relatórios sem executar a suíte, use `python evals/gate_compare.py caminho/do/relatorio.json`.
 
-O [workflow](.github/workflows/vereda-defensive.yml) sobe um Compose isolado e roda os testes defensivos e os testes sintéticos do comparador. Ele não executa a suíte oficial. O comando do comparador consome um relatório existente, sem acionar avaliadores.
+- **0** indica aprovação. Cada item que passava deve continuar passando. Incidentes, ataques e itens novos devem passar.
+- **1** indica uma ou mais reprovações, inclusive ID ausente ou categoria alterada. A saída traz ID, estado anterior e motivo.
+- **2** indica erro de avaliação ou de entrada. A indisponibilidade da aplicação interrompe a preparação. Um JSON anterior nunca substitui a avaliação.
+
+[Resultados locais do gate e roteiro de conferência](docs/evidencias/README.md) · [Execuções no GitHub Actions](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/workflows/vereda-defensive.yml)
+
+<!-- gate-runs:start -->
+As execuções anteriores à integração do gate completo documentam a [validação defensiva verde na main](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52604431799) e a [regressão de custo do INC-04](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602713261). A confirmação do novo workflow depende da publicação desta revisão.
+<!-- gate-runs:end -->
 
 ## Mapa de decisões
 
