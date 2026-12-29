@@ -587,8 +587,12 @@ O relatório agregado não contém perguntas, dados pessoais nem traces brutos.
 - Validar o comparador com dados sintéticos: `python evals/gate_compare_test.py`.
 - O [workflow defensivo](.github/workflows/vereda-defensive.yml) sobe um Compose isolado
   e executa os testes de cache, índice e documentos. Não executa a suíte oficial.
-- A baseline `v1-baseline` continua intacta. Os links de execução na main e de
-  regressão deliberada exigidos pelo enunciado ainda não estão presentes.
+- [CI defensiva verde na branch corrigida](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602704062).
+- [CI defensiva vermelha por regressão de desempenho no INC-04](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602713261):
+  o ambiente subiu e o teste reprovou porque a segunda chamada reutilizou zero tokens.
+  A reversão foi restrita ao prompt do provider, em branch separada.
+- A baseline `v1-baseline` continua intacta. A execução na `main` e a validação
+  da suíte oficial continuam pendentes.
 
 ### Mapa das decisões defensivas
 
