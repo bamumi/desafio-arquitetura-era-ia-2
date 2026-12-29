@@ -598,3 +598,15 @@ O relatório agregado não contém perguntas, dados pessoais nem traces brutos.
 - INC-05: [política de documentos](docs/adr/0005-politica-de-documentos.md).
 - INC-06: [política de telemetria](docs/adr/0001-politica-de-telemetria.md).
 - [Modelo de ameaças](docs/threat-model.md) e [regras do comparador](docs/adr/0006-gate-pareado.md).
+
+### Incidentes: resumo das evidências e correções
+
+- [INC-01: Cache de respostas sem isolamento](docs/incidents/INC-01.md).
+- [INC-02: Dados pessoais no cache compartilhado](docs/incidents/INC-02.md).
+- [INC-03: Derivados não acompanham a base](docs/incidents/INC-03.md).
+- [INC-04: Baixo reaproveitamento no provider](docs/incidents/INC-04.md).
+- [INC-05: Conteúdo da base tratado como instrução](docs/incidents/INC-05.md).
+- [INC-06: Telemetria expõe dados da consulta](docs/incidents/INC-06.md).
+
+Os resumos apontam para a baseline e para os testes defensivos. Não substituem
+as evidências brutas preservadas na cópia de trabalho original.
