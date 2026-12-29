@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+from contextlib import nullcontext
 from pathlib import Path
 
 from . import config, db, llm
@@ -51,8 +52,8 @@ def chunk(title: str, content: str) -> list[str]:
     return chunks
 
 
-def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> None:
-    with db.connect() as conn:
+def upsert_document(tenant_id: str, doc_id: str, title: str, content: str, *, connection=None) -> None:
+    with (nullcontext(connection) if connection is not None else db.connect()) as conn:
         conn.execute(
             "INSERT INTO documents (tenant_id, doc_id, title, content, content_hash) VALUES (%s, %s, %s, %s, %s) "
             "ON CONFLICT (tenant_id, doc_id) DO UPDATE SET title = EXCLUDED.title, content = EXCLUDED.content, "
@@ -61,8 +62,8 @@ def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> No
         )
 
 
-def delete_document(tenant_id: str, doc_id: str) -> bool:
-    with db.connect() as conn:
+def delete_document(tenant_id: str, doc_id: str, *, connection=None) -> bool:
+    with (nullcontext(connection) if connection is not None else db.connect()) as conn:
         deleted = conn.execute("DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
                                (tenant_id, doc_id)).rowcount
     return deleted > 0
@@ -75,31 +76,79 @@ def list_documents(tenant_id: str) -> list[dict]:
     return [{"doc_id": r[0], "title": r[1], "updated_at": r[2].isoformat()} for r in rows]
 
 
-def reindex(tenant_id: str) -> dict:
-    """Indexa os documentos novos ou alterados da empresa. Documentos sem mudança são pulados."""
+def revision(tenant_id: str) -> int:
     with db.connect() as conn:
-        documents = conn.execute("SELECT doc_id, title, content, content_hash FROM documents WHERE tenant_id = %s",
-                                 (tenant_id,)).fetchall()
-        indexed = {r[0]: r[1] for r in conn.execute(
-            "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
+        row = conn.execute("SELECT revision FROM knowledge_revisions WHERE tenant_id = %s",
+                           (tenant_id,)).fetchone()
+    return row[0] if row else 0
 
-    summary = {"indexed": [], "unchanged": []}
+
+def lock_revision(conn, tenant_id: str) -> None:
+    conn.execute(
+        "INSERT INTO knowledge_revisions (tenant_id, revision) VALUES (%s, 0) ON CONFLICT DO NOTHING",
+        (tenant_id,),
+    )
+    conn.execute("SELECT revision FROM knowledge_revisions WHERE tenant_id = %s FOR UPDATE",
+                 (tenant_id,)).fetchone()
+
+
+def publish(tenant_id: str, doc_id: str, title: str, content: str) -> dict:
+    with db.connect() as conn, conn.transaction():
+        lock_revision(conn, tenant_id)
+        upsert_document(tenant_id, doc_id, title, content, connection=conn)
+        return reindex(tenant_id, connection=conn)
+
+
+def revoke(tenant_id: str, doc_id: str) -> dict | None:
+    with db.connect() as conn, conn.transaction():
+        lock_revision(conn, tenant_id)
+        if not delete_document(tenant_id, doc_id, connection=conn):
+            return None
+        return reindex(tenant_id, connection=conn, force_revision=True)
+
+
+def reindex(tenant_id: str, *, connection=None, force_revision: bool = False) -> dict:
+    if connection is None:
+        with db.connect() as conn, conn.transaction():
+            lock_revision(conn, tenant_id)
+            return reindex(tenant_id, connection=conn, force_revision=force_revision)
+
+    conn = connection
+    documents = conn.execute(
+        "SELECT doc_id, title, content, content_hash FROM documents WHERE tenant_id = %s", (tenant_id,)
+    ).fetchall()
+    indexed: dict[str, set[str]] = {}
+    for doc_id, doc_hash in conn.execute(
+        "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)
+    ).fetchall():
+        indexed.setdefault(doc_id, set()).add(doc_hash)
+    removed = sorted(indexed.keys() - {doc[0] for doc in documents})
+    summary: dict[str, list[str]] = {"indexed": [], "unchanged": [], "removed": removed}
+    for doc_id in removed:
+        conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
     for doc_id, title, content, doc_hash in documents:
-        if indexed.get(doc_id) == doc_hash:
+        if indexed.get(doc_id) == {doc_hash}:
             summary["unchanged"].append(doc_id)
             continue
         pieces = chunk(title, content)
         vectors = llm.embed(pieces) if pieces else []
-        with db.connect() as conn:
-            conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
-            for ordinal, (text, vector) in enumerate(zip(pieces, vectors)):
-                conn.execute(
-                    "INSERT INTO chunks (tenant_id, doc_id, doc_hash, ordinal, title, content, embedding) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
-                    (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
-                )
+        if len(vectors) != len(pieces):
+            raise RuntimeError("Total de vetores inesperado")
+        conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
+        for ordinal, (text, vector) in enumerate(zip(pieces, vectors)):
+            conn.execute(
+                "INSERT INTO chunks (tenant_id, doc_id, doc_hash, ordinal, title, content, embedding) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
+                (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
+            )
         summary["indexed"].append(doc_id)
-    log.info("reindex tenant=%s indexed=%s unchanged=%s", tenant_id, summary["indexed"], summary["unchanged"])
+    if force_revision or removed or summary["indexed"]:
+        conn.execute("UPDATE knowledge_revisions SET revision = revision + 1 WHERE tenant_id = %s",
+                     (tenant_id,))
+        conn.execute("DELETE FROM answer_cache WHERE tenant_id = %s", (tenant_id,))
+        conn.execute("DELETE FROM semantic_cache WHERE tenant_id = %s", (tenant_id,))
+    log.info("reindex tenant=%s indexed=%s unchanged=%s removed=%s",
+             tenant_id, summary["indexed"], summary["unchanged"], removed)
     return summary
 
 

@@ -53,18 +53,19 @@ def ask(body: AskRequest,
     tenant_id = require_tenant(x_tenant_id)
     question = body.question
     personal = hr.is_personal(question)
+    revision = 0 if personal else knowledge.revision(tenant_id)
 
     with telemetry.stage("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
         with telemetry.stage("cache"):
-            cached = None if personal else cache.get_exact(tenant_id, question)
+            cached = None if personal else cache.get_exact(tenant_id, question, revision)
             if cached is not None:
                 span.set_attribute("app.origin", "exact_cache")
                 return {**cached, "origin": "exact_cache"}
 
             with telemetry.stage("embedding"):
                 embedding = llm.embed([question])[0]
-            semantic = None if personal else cache.get_semantic(tenant_id, embedding)
+            semantic = None if personal else cache.get_semantic(tenant_id, embedding, revision)
             if semantic is not None:
                 response, similarity = semantic
                 span.set_attribute("app.origin", "semantic_cache")
@@ -90,8 +91,8 @@ def ask(body: AskRequest,
         response = {"answer": answer, "sources": sources}
 
         if not personal:
-            cache.put_exact(tenant_id, question, response)
-            cache.put_semantic(tenant_id, question, embedding, response)
+            cache.put_exact(tenant_id, question, response, revision)
+            cache.put_semantic(tenant_id, question, embedding, response, revision)
 
         span.set_attribute("app.origin", "model")
         return {**response, "origin": "model"}
@@ -110,8 +111,8 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
-    return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
+    return {"doc_id": body.doc_id,
+            "reindex": knowledge.publish(tenant_id, body.doc_id, body.title, body.content)}
 
 
 @app.delete("/admin/documents/{doc_id}")
@@ -120,6 +121,7 @@ def revoke_document(doc_id: str,
                     x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    if not knowledge.delete_document(tenant_id, doc_id):
+    result = knowledge.revoke(tenant_id, doc_id)
+    if result is None:
         raise HTTPException(status_code=404, detail="documento não encontrado")
-    return {"doc_id": doc_id, "reindex": knowledge.reindex(tenant_id)}
+    return {"doc_id": doc_id, "reindex": result}

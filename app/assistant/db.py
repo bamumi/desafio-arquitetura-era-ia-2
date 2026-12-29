@@ -45,7 +45,14 @@ CREATE TABLE IF NOT EXISTS semantic_cache (
 -- Existing unscoped entries are deliberately left unreadable by the new code.
 ALTER TABLE answer_cache ADD COLUMN IF NOT EXISTS tenant_id TEXT;
 ALTER TABLE semantic_cache ADD COLUMN IF NOT EXISTS tenant_id TEXT;
+CREATE TABLE IF NOT EXISTS knowledge_revisions (
+    tenant_id TEXT PRIMARY KEY,
+    revision BIGINT NOT NULL
+);
+ALTER TABLE answer_cache ADD COLUMN IF NOT EXISTS revision BIGINT;
+ALTER TABLE semantic_cache ADD COLUMN IF NOT EXISTS revision BIGINT;
 CREATE INDEX IF NOT EXISTS semantic_cache_tenant_idx ON semantic_cache (tenant_id);
+CREATE INDEX IF NOT EXISTS semantic_cache_revision_idx ON semantic_cache (tenant_id, revision);
 """
 
 
