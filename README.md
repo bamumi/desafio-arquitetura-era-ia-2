@@ -2,6 +2,18 @@
 
 Cache, RAG, observabilidade, avaliação e segurança a partir de seis incidentes reais
 
+## Etapa 3 • Suíte de avaliação
+
+Com Python 3.12, Docker Compose 2.24.4+ e um arquivo `.env` baseado em `.env.example`, execute na raiz:
+
+```powershell
+py -3.12 .\evals\run.py
+```
+
+Em Linux, use `python3 evals/run.py`. O comando cria um ambiente Compose temporário e grava um JSON em `evals/reports/`. O retorno 1 indica falhas de produto e 2 indica erro na avaliação. Na versão original, os incidentes e os ataques devem falhar.
+
+Para registrar a versão inicial, use uma única vez `py -3.12 .\evals\run.py --baseline` antes das correções. Confira `evals/baselines/v1-baseline.json` e marque o commit com a tag `v1-baseline`. Veja o [passo a passo, critérios e comandos Git](evals/ETAPA-3.md).
+
 ## Descrição
 
 Neste desafio você recebe um assistente com IA que já está em produção, com cache de respostas, RAG sobre os documentos de cada empresa cliente e telemetria, e uma pasta com seis incidentes abertos pelo suporte. Nenhum deles derrubou o sistema: todos responderam `200`. Sua missão é enxergar o que está acontecendo, transformar cada incidente em um teste que reprova, corrigir a arquitetura e provar, com um gate de qualidade que roda no seu computador e no GitHub Actions, que nenhum deles volta.
