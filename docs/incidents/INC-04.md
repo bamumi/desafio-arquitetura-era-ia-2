@@ -17,8 +17,7 @@
 
 A amostra original não registrou falhas HTTP: a perda é de reaproveitamento de tokens. Fonte local: `INC-04/chamadas.json`; as chamadas de embedding foram excluídas da tabela.
 
-**Depois da correção:** a [CI na main](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52603225935) confirmou o teste que exige mais de zero tokens reaproveitados na segunda chamada. Ao retirar somente a otimização, a [CI de regressão](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602713261) reprovou: zero tokens reaproveitados, com o ambiente funcionando.
-
+O [gate completo na main](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52613012224) aprovou os 25 casos. Ao recolocar a hora antes do manual, a [execução de regressão](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52613012459) reprovou somente `inc04-prefixo`, sem erros de avaliação.
 
 ### Reprodução na versão recebida
 

@@ -75,9 +75,12 @@ Cada execução concluída grava `evals/reports/<UTC>.json` com `schema`, `start
 
 [Resultados locais do gate e roteiro de conferência](docs/evidencias/README.md) · [Execuções no GitHub Actions](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/workflows/vereda-defensive.yml)
 
-<!-- gate-runs:start -->
-As execuções anteriores à integração do gate completo documentam a [validação defensiva verde na main](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52604431799) e a [regressão de custo do INC-04](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602713261). A confirmação do novo workflow depende da publicação desta revisão.
-<!-- gate-runs:end -->
+| Execução no GitHub Actions | Resultado do gate |
+| --- | --- |
+| [Main aprovada · 5d7c208](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52613012224) | 25 aprovações. As verificações complementares também passaram nos dois ambientes. |
+| [Regressão proposital do INC-04 · 6f9ab53](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52613012459) | 24 aprovações e uma falha em `inc04-prefixo`. O gate encerrou com código 1. |
+
+A [única alteração na branch de evidência](https://github.com/bamumi/desafio-arquitetura-era-ia-2/compare/5d7c208...6f9ab53) foi recolocar a data e a hora antes do manual em `app/assistant/prompt.py`. Isso reduziu a reutilização de tokens da segunda geração para menos de 1.024. As duas execuções terminaram com zero erros de avaliação.
 
 ## Mapa de decisões
 
