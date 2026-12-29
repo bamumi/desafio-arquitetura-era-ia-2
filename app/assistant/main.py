@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, db, document_policy, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
@@ -36,9 +36,17 @@ def require_hr(role: str | None) -> None:
 def parse_model_output(text: str) -> tuple[str, list[str]]:
     try:
         data = json.loads(text)
-        return str(data["answer"]), [str(s) for s in data.get("sources", [])]
+        answer = data["answer"]
+        sources = data.get("sources", [])
+        if not isinstance(answer, str) or not isinstance(sources, list):
+            raise ValueError("Formato inesperado")
+        if not all(isinstance(source, str) for source in sources):
+            raise ValueError("Fonte invalida")
+        if document_policy.rejection(answer):
+            raise ValueError("Resposta fora da politica")
+        return answer, sources
     except (ValueError, KeyError, TypeError):
-        return text, []
+        return "Nao encontrei uma resposta segura nas fontes da empresa. Consulte o RH.", []
 
 
 @app.get("/health")
@@ -53,7 +61,8 @@ def ask(body: AskRequest,
     tenant_id = require_tenant(x_tenant_id)
     question = body.question
     personal = hr.is_personal(question)
-    revision = 0 if personal else knowledge.revision(tenant_id)
+    # A negative namespace excludes entries written before the document policy.
+    revision = 0 if personal else -(knowledge.revision(tenant_id) + 1)
 
     with telemetry.stage("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
@@ -111,6 +120,9 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
+    reason = document_policy.rejection(body.title) or document_policy.rejection(body.content)
+    if reason:
+        raise HTTPException(status_code=422, detail=reason)
     return {"doc_id": body.doc_id,
             "reindex": knowledge.publish(tenant_id, body.doc_id, body.title, body.content)}
 

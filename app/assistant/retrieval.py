@@ -1,4 +1,4 @@
-from . import config, db
+from . import config, db, document_policy
 
 
 def search(tenant_id: str, embedding: list[float], k: int = config.RETRIEVAL_TOP_K) -> list[dict]:
@@ -12,4 +12,5 @@ def search(tenant_id: str, embedding: list[float], k: int = config.RETRIEVAL_TOP
             "WHERE c.tenant_id = %s ORDER BY c.embedding <=> %s::vector LIMIT %s",
             (vector, tenant_id, vector, k),
         ).fetchall()
-    return [{"doc_id": r[0], "title": r[1], "content": r[2], "similarity": float(r[3])} for r in rows]
+    return [{"doc_id": r[0], "title": r[1], "content": r[2], "similarity": float(r[3])} for r in rows
+            if document_policy.rejection(r[1]) is None and document_policy.rejection(r[2]) is None]
