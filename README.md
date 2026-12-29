@@ -74,7 +74,7 @@ O comparador usa JSON com esquema `1` e uma lista `items`, com `id`, `kind`, `st
 
 - [CI defensiva verde na branch corrigida](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602704062).
 - [CI defensiva vermelha por regressão de desempenho no INC-04](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52602713261): o ambiente subiu, mas a segunda chamada reaproveitou zero tokens após retirar somente a otimização de prefixo.
-- A execução na `main` será vinculada após a confirmação no GitHub Actions.
+- [CI defensiva verde na main](https://github.com/bamumi/desafio-arquitetura-era-ia-2/actions/runs/52603225935). O commit seguinte apenas registra este link.
 
 O [workflow](.github/workflows/vereda-defensive.yml) sobe um Compose isolado e roda os testes defensivos e os testes sintéticos do comparador. Ele não executa a suíte oficial. O comando do comparador consome um relatório existente, sem acionar avaliadores.
 
